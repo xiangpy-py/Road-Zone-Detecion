@@ -1,8 +1,8 @@
 # 方案冻结记录。dev 上选参，test 只跑一次；改动需在此追加新条目并说明原因。
 frozen_at: 2026-11-30
 repo:
-  commit: null          # 首次提交后写入 git rev-parse HEAD
-  note: 仓库初始化时补记；桌面端阈值由本文件提供
+  commit: 1ea30095dff795b8b4a63f6ab17ee2df63e176a0
+  note: 指向首次提交；本文件后续的记录性提交不改变模型与参数
 config_sha256:
   classes: 2e215cb5a795aad6d34cbec04795978d4f44c348ffc99b9cdb8e4b6207155e57
   schemes: 41fd4b199b40d5e7415d02dbe6ee69198c62612e6878f08e6e8851a49bad64cf
