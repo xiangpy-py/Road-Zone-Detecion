@@ -28,7 +28,8 @@ def main() -> None:
     parser.add_argument("--overlap", type=float, default=0.2)
     parser.add_argument("--full-pass", action="store_true", help="分块时额外跑一次整图")
     parser.add_argument("--conf", type=float, default=0.001)
-    parser.add_argument("--nms-iou", type=float, default=0.5)
+    parser.add_argument("--nms-iou", type=float, default=None,
+                        help="默认整图 0.7、分块 0.5；与 frozen 记录一致")
     parser.add_argument("--max-det", type=int, default=300)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
@@ -43,7 +44,8 @@ def main() -> None:
         files = files[: args.limit]
 
     providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if args.device == "cuda" else None
-    detector = Detector(args.model, args.imgsz, conf=args.conf, nms_iou=args.nms_iou,
+    nms_iou = args.nms_iou if args.nms_iou is not None else (0.5 if args.tile else 0.7)
+    detector = Detector(args.model, args.imgsz, conf=args.conf, nms_iou=nms_iou,
                         max_det=args.max_det, providers=providers)
     preds, times, tiles = [], [], []
     for index, path in enumerate(files, 1):
@@ -51,7 +53,7 @@ def main() -> None:
         start = time.perf_counter()
         if args.tile:
             dets = detector.predict_tiled(image, args.tile, args.overlap, args.full_pass,
-                                          args.nms_iou, args.conf, args.max_det)
+                                          nms_iou, args.conf, args.max_det)
         else:
             dets = detector.predict(image, args.conf)
         times.append(time.perf_counter() - start)
@@ -70,7 +72,7 @@ def main() -> None:
     meta = {
         "model": str(args.model), "imgsz": args.imgsz, "tile": args.tile or None,
         "overlap": args.overlap, "full_pass": args.full_pass, "conf": args.conf,
-        "nms_iou": args.nms_iou, "max_det": args.max_det, "device": args.device,
+        "nms_iou": nms_iou, "max_det": args.max_det, "device": args.device,
         "images": len(files), "preds": len(preds),
         "ms_median": float(np.median(times) * 1000),
         "ms_p95": float(np.percentile(times, 95) * 1000),

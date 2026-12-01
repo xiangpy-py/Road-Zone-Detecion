@@ -100,7 +100,7 @@ Tauri 事件：`worker-ready`、`job-progress`、`job-result`、`job-video`、`e
 | `DEFAULT_MAX_DET` | 300 | `worker.py:27` |
 | `CACHE_LIMIT` | 4000 条 | `worker.py:28` |
 | `conf`（评测预测） | 0.001 | `predict_onnx.py:30` |
-| `nms_iou`（评测预测） | 0.5 | `predict_onnx.py:31` |
+| `nms_iou`（评测预测） | 0.7（整图）/ 0.5（分块） | `predict_onnx.py:31` |
 | 一致性阈值 | mean IoU ≥ 0.9 | `export.py:47` |
 | 类别数 | 9 | `classes.yaml` |
 | 方案数 | 3 | `schemes.yaml` |
