@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "道路施工路障检测",
+  "version": "0.1.0",
+  "identifier": "cn.edu.shixi2.roadwork",
+  "build": {
+    "beforeDevCommand": { "script": "pnpm --dir ui dev", "cwd": ".." },
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": { "script": "pnpm --dir ui build", "cwd": ".." },
+    "frontendDist": "../ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "道路施工路障检测系统",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1180,
+        "minHeight": 760,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$HOME/**", "$TEMP/**"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

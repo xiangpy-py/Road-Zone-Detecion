@@ -1,0 +1,17 @@
+/target
+/datasets/annotations.zip
+/datasets/images.zip
+/datasets/roadwork/
+/data/
+/runs/
+/models/
+/.venv/
+/云服务器.md
+/ui/node_modules/
+/ui/dist/
+/src-tauri/target/
+/src-tauri/gen/
+/roadwork-dataset
+
+__pycache__/
+*.pyc

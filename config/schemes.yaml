@@ -1,0 +1,33 @@
+# 桌面端检测方案。模型路径相对仓库根；缺失时界面提示“模型缺失”，不报错。
+# 本文件只描述模型、输入尺寸和切片几何；桌面端默认阈值与 max_det 来自
+# config/frozen.yaml 的 inference.conf_app_whole / conf_app_tiled / max_det。
+# tile 为 null 表示整图推理；overlap/full_pass 只在分块方案生效。
+
+s1_640:
+  label: 快速 640
+  model: models/s1_11n_640.onnx
+  imgsz: 640
+  tile: null
+  nms_iou: 0.7
+
+s2_960:
+  label: 高精度 960
+  model: models/s2_11s_960.onnx
+  imgsz: 960
+  tile: null
+  nms_iou: 0.7
+
+s3_tiled:
+  label: 分块 960
+  model: models/s2_11s_960.onnx
+  imgsz: 960
+  tile: 960
+  overlap: 0.1
+  full_pass: true
+  nms_iou: 0.5
+
+# 实验记录（不参与桌面推理）：
+# - s0_world：零样本 YOLO-World v2-s，test 2098 张 AP50 .050（640）/ .070（1280）。
+# - s1_11n_640：test AP .274 / AP50 .459 / AP_S .079，GPU 单帧 22.7 ms。
+# - s2_11s_960：test AP .386 / AP50 .593 / AP_S .172，GPU 单帧 20.0 ms。
+# - s3_11s_960_t960_o10_full：test AP .421 / AP50 .637 / AP_S .249，GPU 单帧 123.9 ms。

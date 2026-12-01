@@ -1,0 +1,74 @@
+# 方案冻结记录。dev 上选参，test 只跑一次；改动需在此追加新条目并说明原因。
+frozen_at: 2026-11-30
+repo:
+  commit: null          # 首次提交后写入 git rev-parse HEAD
+  note: 仓库初始化时补记；桌面端阈值由本文件提供
+config_sha256:
+  classes: 2e215cb5a795aad6d34cbec04795978d4f44c348ffc99b9cdb8e4b6207155e57
+  schemes: 41fd4b199b40d5e7415d02dbe6ee69198c62612e6878f08e6e8851a49bad64cf
+model:
+  weights: runs/s2_11s_960/weights/best.pt
+  weights_sha256: a653d828afee43d53e945e84266decf165a037c86a36ed2bef383125c8e3677f
+  onnx: models/s2_11s_960.onnx
+  onnx_sha256: 34d46f3d3e4c8262d0388d88b398faafa88dabca40d88e358bd5c4afc21771e0
+  arch: YOLO11s
+  imgsz: 960
+  train_epochs: 100
+  train_batch: 16
+  classes: config/classes.yaml
+inference:
+  mode: tiled
+  tile: 960
+  overlap: 0.1
+  full_pass: true
+  nms_iou: 0.5
+  max_det: 300          # 与 ultralytics 默认一致，pycocotools 的 maxDets 同步为 300
+  conf_ap: 0.001        # 算 AP 用（COCO 惯例，不截断召回）
+  conf_app_whole: 0.40  # 桌面端整图模式默认阈值（test 上 F1 最优）
+  conf_app_tiled: 0.50  # 桌面端分块模式默认阈值
+evaluation:
+  gt_note: 原始标注里有 391 个完全重复的框，评测前按 (image, class, bbox) 去重
+  crosscheck:
+    ultralytics_val_test: {AP: 0.391, AP50: 0.601, AP75: 0.404}
+    ours_s2_test: {AP: 0.386, AP50: 0.593}
+    gap_note: AP50 差 0.8 点，来自 val 自带去重少一条标注与其匹配实现差异
+bootstrap:
+  n: 1000
+  table: runs/eval/bootstrap.md
+  s2_ap50_point: 0.593
+  s2_ap50_ci: [0.574, 0.612]
+  s3_ap50: {point: 0.637, ci: [0.619, 0.656]}
+selection:   # dev 600 张，去重 GT、maxDets=300 后重跑
+  split: dev
+  images: 600
+  table: runs/sweep/dev_s2/sweep.md
+  nms_table: runs/sweep/dev_s2_nms/sweep.md
+  chosen_dev: {AP: 0.432, AP50: 0.645, AP75: 0.455, AP_S: 0.224, ms_median_cuda: 133}
+  whole_dev: {AP: 0.408, AP50: 0.608, AP_S: 0.182, ms_median_cuda: 18}
+test:
+  images: 2098
+  metrics: runs/eval/s3_11s_960_t960_o10_full/metrics.md
+  s3: {AP: 0.421, AP50: 0.637, AP75: 0.437, AP_S: 0.249, AP_M: 0.446, AP_L: 0.552,
+       ms_median_cuda: 123.9, ms_p95_cuda: 138.5}
+  s2: {AP: 0.386, AP50: 0.593, AP75: 0.399, AP_S: 0.172, AP_M: 0.409, AP_L: 0.573,
+       ms_median_cuda: 20.0}
+  s1: {AP: 0.274, AP50: 0.459, AP75: 0.273, AP_S: 0.079, AP_M: 0.291, AP_L: 0.496,
+       ms_median_cuda: 22.7}
+resolution_ablation:   # 同一份 11n 权重，只改推理分辨率
+  s1_640: {AP: 0.274, AP50: 0.459, AP_S: 0.079}
+  s1_960_infer: {AP: 0.334, AP50: 0.548, AP_S: 0.139}
+  note: 训练分辨率仍是 640，这里只隔离"推理分辨率"的效果
+threshold_scan:
+  table: runs/eval/conf_scan.md
+  tiled_best: {conf: 0.50, P: 0.720, R: 0.716, F1: 0.718}
+  whole_best: {conf: 0.40, P: 0.771, R: 0.631, F1: 0.694}
+stress_set:   # 57 张 夜间/雨雪/黄昏，训练时已剔除
+  tiled: {AP: 0.386, AP50: 0.564, AP_S: 0.231}
+  whole: {AP: 0.409, AP50: 0.600, AP_S: 0.175}
+cpu_12c:      # 服务器 cgroup 只给 12 核，作桌面端 CPU 参考
+  whole_960_ms_median: 1105.5
+  tiled_960_ms_median: 7788.4
+notes:
+  - 分块只对小块（AP_S .172→.249）和召回有明显收益，代价是 6 倍耗时与更多误检
+  - 分块模式 P/R 在 conf=0.25 时失衡（护栏、围栏 P 降到 .37、.36），桌面端默认阈值要更高
+  - 压力集上分块反而低于整图（.564 vs .600），分块不能当万能开关

@@ -1,0 +1,14 @@
+# 项目内 9 类设施，顺序就是 YOLO 的类别 id（0-8）。
+# roadwork_id 是 ROADWork COCO 标注里的 category_id；prompt 给 YOLO-World 零样本用。
+
+
+classes:
+  - {id: 0, roadwork_id: 3,  name: cone,        name_zh: 交通锥,       prompt: traffic cone}
+  - {id: 1, roadwork_id: 5,  name: drum,        name_zh: 施工桶,       prompt: construction drum}
+  - {id: 2, roadwork_id: 6,  name: barricade,   name_zh: 施工路栏,     prompt: barricade}
+  - {id: 3, roadwork_id: 7,  name: barrier,     name_zh: 隔离护栏,     prompt: traffic barrier}
+  - {id: 4, roadwork_id: 4,  name: fence,       name_zh: 施工围栏,     prompt: construction fence}
+  - {id: 5, roadwork_id: 9,  name: vpanel,      name_zh: 竖向导向板,   prompt: vertical panel}
+  - {id: 6, roadwork_id: 17, name: ttc_sign,    name_zh: 临时施工标志, prompt: temporary traffic control sign}
+  - {id: 7, roadwork_id: 16, name: ttc_board,   name_zh: 施工信息板,   prompt: portable message board}
+  - {id: 8, roadwork_id: 11, name: arrow_board, name_zh: 箭头导向板,   prompt: arrow board}

@@ -1,0 +1,29 @@
+[project]
+name = "daolujiance"
+version = "0.1.0"
+description = "人智专业实习"
+readme = "README.md"
+authors = [
+    { name = "xiangpy-py", email = "3946118561@qq.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "onnxruntime",
+    "pillow",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+train = ["ultralytics==8.4.222", "pycocotools", "onnx", "matplotlib"]
+
+[project.scripts]
+shixi2 = "shixi2:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "shixi2"
