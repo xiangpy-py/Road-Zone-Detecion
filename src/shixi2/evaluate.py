@@ -260,6 +260,13 @@ def main() -> None:
             print(f"\r预测 {min(start + args.batch, len(files))}/{len(files)}", end="", flush=True)
         print()
         pred_path.write_text(json.dumps(preds), encoding="utf-8")
+        meta = {
+            "model": str(args.weights), "imgsz": args.imgsz, "conf": args.conf,
+            "nms_iou": args.iou, "max_det": args.max_det, "device": args.device,
+            "images": len(files), "preds": len(preds), "rect": args.rect,
+            "half": args.half, "world": args.world,
+        }
+        pred_path.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         for path in files[: args.time_count]:
             start = time.perf_counter()
             model.predict(path, imgsz=args.imgsz, conf=args.conf, iou=args.iou, rect=False, verbose=False)

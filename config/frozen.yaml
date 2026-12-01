@@ -5,7 +5,7 @@ repo:
   note: 指向首次提交；本文件后续的记录性提交不改变模型与参数
 config_sha256:
   classes: 2e215cb5a795aad6d34cbec04795978d4f44c348ffc99b9cdb8e4b6207155e57
-  schemes: 41fd4b199b40d5e7415d02dbe6ee69198c62612e6878f08e6e8851a49bad64cf
+  schemes: ed3d2d3c30f6cddea32ce420bfc65be73aa140c6f8b2d56c367e123257d23b43
 model:
   weights: runs/s2_11s_960/weights/best.pt
   weights_sha256: a653d828afee43d53e945e84266decf165a037c86a36ed2bef383125c8e3677f
@@ -60,8 +60,16 @@ resolution_ablation:   # 同一份 11n 权重，只改推理分辨率
   note: 训练分辨率仍是 640，这里只隔离"推理分辨率"的效果
 threshold_scan:
   table: runs/eval/conf_scan.md
-  tiled_best: {conf: 0.50, P: 0.720, R: 0.716, F1: 0.718}
-  whole_best: {conf: 0.40, P: 0.771, R: 0.631, F1: 0.694}
+  recomputed_at: 2026-12-01
+  note: 修复 prf 未计入 125 张无 9 类 GT 图像误检的问题后重算；AP 不受影响，P/R/F1 略降
+  tiled_best: {conf: 0.50, P: 0.716, R: 0.716, F1: 0.716}
+  whole_best: {conf: 0.40, P: 0.768, R: 0.631, F1: 0.693}
+zero_shot:
+  split: dev
+  images: 150
+  p0_640_long_prompts: {AP: 0.028, AP50: 0.050}
+  p1_640_short_prompts: {AP: 0.022, AP50: 0.042}
+  p1_1280_short_prompts: {AP: 0.043, AP50: 0.070}
 stress_set:   # 57 张 夜间/雨雪/黄昏，训练时已剔除
   tiled: {AP: 0.386, AP50: 0.564, AP_S: 0.231}
   whole: {AP: 0.409, AP50: 0.600, AP_S: 0.175}
