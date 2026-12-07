@@ -28,6 +28,7 @@ export const api = {
   pickDirectory: () => invoke<string | null>("pick_directory"),
   pickSavePath: (defaultName: string, filterName: string, extensions: string[]) =>
     invoke<string | null>("pick_save_path", { defaultName, filterName, extensions }),
+  allowAssets: (paths: string[]) => invoke<void>("allow_assets", { paths }),
 };
 
 export const fileSrc = (path: string) => convertFileSrc(path);

@@ -35,7 +35,8 @@ pub fn run() {
             commands::pick_images,
             commands::pick_video,
             commands::pick_directory,
-            commands::pick_save_path
+            commands::pick_save_path,
+            commands::allow_assets
         ])
         .build(tauri::generate_context!())
         .expect("构建 Tauri 应用失败")

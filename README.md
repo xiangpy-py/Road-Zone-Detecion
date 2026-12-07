@@ -14,7 +14,21 @@ pnpm --dir ui install          # 前端依赖
 cargo tauri dev                # 在仓库根目录执行
 ```
 
-依赖：Rust 1.77+、Node 20+、pnpm、webkit2gtk-4.1、ffmpeg（导出视频用）。首次启动会编译 Rust 依赖。
+依赖：Rust 1.77+、Node 20+、pnpm、webkit2gtk-4.1、ffmpeg（导出视频用）。首次启动会编译 Rust 依赖。Linux 下文件选择器走 XDG Desktop Portal（`tauri-plugin-dialog` 的 `xdg-portal` 特性），KDE 会弹出系统原生对话框；选中的文件会动态加入 asset 协议白名单，不必放在 `$HOME` 下。
+
+### 终端接口
+
+不启动界面也能检测，入口是 `shixi2`（`uv sync` 后可用），也可以 `.venv/bin/python -m shixi2`：
+
+```bash
+shixi2 list
+shixi2 image --scheme s2_960 --out runs/cli/images --csv runs/cli/dets.csv runs/ui/smoke_images
+shixi2 image --scheme s1_640 --conf 0.5 --classes 2,3 --json a.jpg b.jpg
+shixi2 video --scheme s3_tiled --step 5 --out runs/cli/out.mp4 input.mp4
+shixi2 worker   # 以 NDJSON 协议常驻，等价于 python -m shixi2.worker
+```
+
+`--classes` 接受类别 id 或中英文名，`all` 表示不过滤；默认置信度取 `config/frozen.yaml` 里对应方案的 `conf_app_*`。`--json` 时 stdout 只有 JSON，人类可读信息走 stderr。CLI 与桌面 worker 共用 `config.py` 的配置加载、`engine.Detector` 和 `drawing`，阈值和绘制结果一致。
 
 ### 模型
 
@@ -22,6 +36,7 @@ cargo tauri dev                # 在仓库根目录执行
 
 - `models/s1_11n_640.onnx` — 快速 640
 - `models/s2_11s_960.onnx` — 高精度 960，同时供分块 960 使用
+- `models/s4_11s_960_tileft.onnx` — 分块 960 微调版，test AP50 .677（比 s2 的分块方案高 4 点）
 
 模型文件不进仓库（`/models/` 已忽略）。缺失时界面顶部显示黄色提示、方案下拉标注“模型缺失”，应用不会崩溃。桌面端默认阈值与 `max_det` 来自 `config/frozen.yaml` 的 `inference.conf_app_whole` / `conf_app_tiled` / `max_det`；`config/schemes.yaml` 只描述模型和切片几何。
 
@@ -30,6 +45,8 @@ cargo tauri dev                # 在仓库根目录执行
 - `ui/` — 前端，`package.json` 在这里
 - `src-tauri/` — Tauri 2 应用：`worker.rs` 管进程与 NDJSON，`commands.rs` 管对话框、任务、导出
 - `src/shixi2/worker.py` — 常驻推理 worker
+- `src/shixi2/cli.py` — 终端接口（`shixi2 list/image/video/worker`）
+- `src/shixi2/config.py` — 类别、方案与桌面默认阈值加载，worker 与 CLI 共用
 - `src/shixi2/drawing.py` — 导出图片/视频的绘制与编码
 - `config/classes.yaml` — 9 类唯一来源；`config/schemes.yaml` — 方案参数
 

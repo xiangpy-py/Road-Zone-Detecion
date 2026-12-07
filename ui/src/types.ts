@@ -15,6 +15,7 @@ export interface SchemeInfo {
   full_pass: boolean;
   nms_iou: number;
   conf: number;
+  max_det: number;
   available: boolean;
   reason: string | null;
 }

@@ -6,7 +6,7 @@ use std::{
 };
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::worker::{self, WorkerState};
@@ -191,45 +191,73 @@ fn file_path_string(file: FilePath) -> Option<String> {
         .map(|path| path.to_string_lossy().to_string())
 }
 
+/// 让前端 `convertFileSrc` 能读取选中的文件，不依赖 assetProtocol 的静态 scope。
+fn allow_asset(window: &WebviewWindow, path: &str) {
+    let _ = window.asset_protocol_scope().allow_file(path);
+}
+
 #[tauri::command]
-pub fn pick_images(app: AppHandle) -> Vec<String> {
-    app.dialog()
+pub fn allow_assets(window: WebviewWindow, paths: Vec<String>) {
+    for path in paths {
+        allow_asset(&window, &path);
+    }
+}
+
+#[tauri::command(async)]
+pub fn pick_images(window: WebviewWindow) -> Vec<String> {
+    let files: Vec<String> = window
+        .dialog()
         .file()
+        .set_parent(&window)
         .add_filter("图片", &["jpg", "jpeg", "png", "bmp", "webp", "tif", "tiff"])
         .blocking_pick_files()
         .unwrap_or_default()
         .into_iter()
         .filter_map(file_path_string)
-        .collect()
+        .collect();
+    for file in &files {
+        allow_asset(&window, file);
+    }
+    files
 }
 
-#[tauri::command]
-pub fn pick_video(app: AppHandle) -> Option<String> {
-    app.dialog()
+#[tauri::command(async)]
+pub fn pick_video(window: WebviewWindow) -> Option<String> {
+    let file = window
+        .dialog()
         .file()
+        .set_parent(&window)
         .add_filter("视频", &["mp4", "mov", "mkv", "avi", "webm", "m4v"])
         .blocking_pick_file()
-        .and_then(file_path_string)
+        .and_then(file_path_string);
+    if let Some(path) = &file {
+        allow_asset(&window, path);
+    }
+    file
 }
 
-#[tauri::command]
-pub fn pick_directory(app: AppHandle) -> Option<String> {
-    app.dialog()
+#[tauri::command(async)]
+pub fn pick_directory(window: WebviewWindow) -> Option<String> {
+    window
+        .dialog()
         .file()
+        .set_parent(&window)
         .blocking_pick_folder()
         .and_then(file_path_string)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn pick_save_path(
-    app: AppHandle,
+    window: WebviewWindow,
     default_name: String,
     filter_name: String,
     extensions: Vec<String>,
 ) -> Option<String> {
     let exts: Vec<&str> = extensions.iter().map(String::as_str).collect();
-    app.dialog()
+    window
+        .dialog()
         .file()
+        .set_parent(&window)
         .set_file_name(&default_name)
         .add_filter(&filter_name, &exts)
         .blocking_save_file()

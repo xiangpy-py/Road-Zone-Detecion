@@ -175,11 +175,16 @@ export default function App() {
     let alive = true;
     let unlisten: UnlistenFn | undefined;
     getCurrentWebview()
-      .onDragDropEvent((event) => {
+      .onDragDropEvent(async (event) => {
         if (event.payload.type !== "drop") return;
         const paths = event.payload.paths;
         const droppedImages = paths.filter((path) => IMAGE_RE.test(path));
         const droppedVideo = paths.find((path) => VIDEO_RE.test(path));
+        if (!droppedImages.length && !droppedVideo) return;
+        // 先放行 asset 协议，否则拖进来的文件在 $HOME/$TEMP 之外时画布加载不出来。
+        await api
+          .allowAssets([...droppedImages, ...(droppedVideo ? [droppedVideo] : [])])
+          .catch(() => {});
         if (droppedImages.length) {
           setImages((prev) => {
             const known = new Set(prev.map((item) => item.path));

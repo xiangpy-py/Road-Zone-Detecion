@@ -18,13 +18,12 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import yaml
 
-from .drawing import COLORS, VideoSink, draw_detections, ffmpeg_available, find_cjk_font
+from .config import load_app_defaults, load_classes, load_schemes
+from .drawing import VideoSink, draw_detections, ffmpeg_available, find_cjk_font
 from .engine import Detector
 
 DETECT_FLOOR = 0.02
-DEFAULT_MAX_DET = 300
 CACHE_LIMIT = 4000
 
 
@@ -40,7 +39,7 @@ def _log(message: str) -> None:
     print(f"[worker] {message}", file=sys.stderr, flush=True)
 
 
-def _read_image(path: str) -> np.ndarray | None:
+def read_image(path: str) -> np.ndarray | None:
     try:
         buffer = np.fromfile(path, dtype=np.uint8)
     except OSError:
@@ -50,19 +49,27 @@ def _read_image(path: str) -> np.ndarray | None:
     return cv2.imdecode(buffer, cv2.IMREAD_COLOR)
 
 
-def _sort_dets(dets: list[dict]) -> list[dict]:
+def sort_dets(dets: list[dict]) -> list[dict]:
     dets.sort(key=lambda d: d["conf"], reverse=True)
     return dets
 
 
-def _class_filter(value) -> set[int] | None:
+def class_filter(value) -> set[int] | None:
     if value is None:
         return None
     return {int(v) for v in value}
 
 
-def _filter_dets(dets: list[dict], conf: float, classes: set[int] | None) -> list[dict]:
+def filter_dets(dets: list[dict], conf: float, classes: set[int] | None) -> list[dict]:
     return [d for d in dets if d["conf"] >= conf and (classes is None or d["cls"] in classes)]
+
+
+def infer_image(detector: Detector, scheme: dict, image: np.ndarray) -> list:
+    if scheme["tile"]:
+        return detector.predict_tiled(image, scheme["tile"], scheme["overlap"],
+                                      scheme["full_pass"], scheme["nms_iou"],
+                                      DETECT_FLOOR, scheme["max_det"])
+    return detector.predict(image, DETECT_FLOOR)
 
 
 def _cache_put(cache: "OrderedDict", key, value) -> None:
@@ -76,10 +83,10 @@ class Worker:
     def __init__(self, root: Path, config_path: Path, out) -> None:
         self.root = root
         self.out = out
-        self.classes = self._load_classes(config_path.with_name("classes.yaml"))
+        self.classes = load_classes(config_path.with_name("classes.yaml"))
         self.class_map = {item["id"]: item for item in self.classes}
-        self.app_defaults = self._load_app_defaults(config_path.with_name("frozen.yaml"))
-        self.schemes = self._load_schemes(config_path, self.app_defaults)
+        self.app_defaults = load_app_defaults(config_path.with_name("frozen.yaml"), _log)
+        self.schemes = load_schemes(config_path, self.app_defaults, root)
         self.detectors: dict[tuple[str, int], Detector] = {}
         self.image_cache: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
         self.video_cache: "OrderedDict[tuple[str, str], dict]" = OrderedDict()
@@ -88,86 +95,6 @@ class Worker:
         self.cancel_lock = threading.Lock()
         self.cancelled_ids: set[int] = set()
         self.current_id: int | None = None
-
-    # ---------- 配置 ----------
-
-    def _load_classes(self, path: Path) -> list[dict]:
-        if not path.is_file():
-            raise JobError(f"类别配置不存在：{path}")
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        items = raw.get("classes") if isinstance(raw, dict) else raw
-        if not items:
-            raise JobError(f"类别配置为空：{path}")
-        classes = []
-        for index, item in enumerate(items):
-            classes.append({
-                "id": int(item.get("id", index)),
-                "name": str(item.get("name", index)),
-                "name_zh": str(item.get("name_zh") or item.get("name") or index),
-                "color": COLORS[int(item.get("id", index)) % len(COLORS)],
-            })
-        return classes
-
-    def _load_app_defaults(self, path: Path) -> dict:
-        """桌面端默认阈值来自 frozen.yaml；缺失或损坏时回退到保守值。"""
-        defaults = {"conf_whole": 0.25, "conf_tiled": 0.25,
-                    "max_det": DEFAULT_MAX_DET, "source": "fallback"}
-        if not path.is_file():
-            _log(f"未找到 {path.name}，桌面默认阈值回退为 0.25/0.25，max_det={DEFAULT_MAX_DET}")
-            return defaults
-        try:
-            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            inference = raw.get("inference") or {}
-            defaults.update({
-                "conf_whole": float(inference.get("conf_app_whole", defaults["conf_whole"])),
-                "conf_tiled": float(inference.get("conf_app_tiled", defaults["conf_tiled"])),
-                "max_det": int(inference.get("max_det", defaults["max_det"])),
-                "source": path.name,
-            })
-            _log(f"桌面默认阈值来自 {path.name}：整图 {defaults['conf_whole']}，"
-                 f"分块 {defaults['conf_tiled']}，max_det {defaults['max_det']}")
-        except Exception as exc:  # noqa: BLE001 - 配置损坏时退回默认值，不阻止启动
-            _log(f"读取 {path.name} 失败，回退默认阈值：{exc}")
-        return defaults
-
-    def _load_schemes(self, path: Path, defaults: dict) -> dict[str, dict]:
-        if not path.is_file():
-            raise JobError(f"方案配置不存在：{path}")
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if not isinstance(raw, dict):
-            raise JobError(f"{path} 顶层必须是 mapping（键为方案名），当前是 {type(raw).__name__}")
-        schemes: dict[str, dict] = {}
-        for key, value in raw.items():
-            if not isinstance(value, dict):
-                continue
-            model = str(value.get("model") or "")
-            if not model:
-                continue
-            model_path = Path(model)
-            if not model_path.is_absolute():
-                model_path = self.root / model_path
-            tile = value.get("tile")
-            tile_size = int(tile) if tile else None
-            default_conf = defaults["conf_tiled"] if tile_size else defaults["conf_whole"]
-            schemes[str(key)] = {
-                "key": str(key),
-                "label": str(value.get("label") or key),
-                "model": model,
-                "model_abs": str(model_path),
-                "imgsz": int(value.get("imgsz") or 640),
-                "tile": tile_size,
-                "overlap": float(value.get("overlap", 0.2)),
-                "full_pass": bool(value.get("full_pass", False)),
-                "nms_iou": float(value.get("nms_iou", 0.7)),
-                "conf": float(value.get("conf", default_conf)),
-                "max_det": int(value.get("max_det", defaults["max_det"])),
-                "available": model_path.is_file(),
-                "reason": None if model_path.is_file() else f"模型文件不存在：{model}",
-            }
-        if not schemes:
-            raise JobError(f"{path} 里没有可用方案：需要 mapping 格式，"
-                           f"键为方案名，每项至少包含 model 和 imgsz")
-        return schemes
 
     def ready_payload(self) -> dict:
         schemes = [{k: v for k, v in scheme.items() if k != "model_abs"}
@@ -280,13 +207,6 @@ class Worker:
             self.detectors[cache_key] = detector
         return detector
 
-    def _infer(self, detector: Detector, scheme: dict, image: np.ndarray) -> list:
-        if scheme["tile"]:
-            return detector.predict_tiled(image, scheme["tile"], scheme["overlap"],
-                                          scheme["full_pass"], scheme["nms_iou"],
-                                          DETECT_FLOOR, scheme["max_det"])
-        return detector.predict(image, DETECT_FLOOR)
-
     def _cancelled(self) -> bool:
         return self.cancel_event.is_set()
 
@@ -296,12 +216,12 @@ class Worker:
         if cached is not None:
             self.image_cache.move_to_end(cache_key)
             return cached
-        image = _read_image(file)
+        image = read_image(file)
         if image is None:
             raise JobError(f"无法读取图片：{file}")
         detector = self._detector(scheme)
         start = time.perf_counter()
-        dets = self._infer(detector, scheme, image)
+        dets = infer_image(detector, scheme, image)
         elapsed = (time.perf_counter() - start) * 1000
         height, width = image.shape[:2]
         payload = {
@@ -309,7 +229,7 @@ class Worker:
             "h": height,
             "ms": round(elapsed, 1),
             "mode": "tiled" if scheme["tile"] else "single",
-            "dets": _sort_dets([det.as_dict() for det in dets]),
+            "dets": sort_dets([det.as_dict() for det in dets]),
         }
         _cache_put(self.image_cache, cache_key, payload)
         return payload
@@ -342,12 +262,12 @@ class Worker:
                     break
                 if index % step == 0:
                     start = time.perf_counter()
-                    dets = self._infer(detector, scheme, frame)
+                    dets = infer_image(detector, scheme, frame)
                     frames.append({
                         "frame": index,
                         "t": round(index / fps, 3),
                         "ms": round((time.perf_counter() - start) * 1000, 1),
-                        "dets": _sort_dets([det.as_dict() for det in dets]),
+                        "dets": sort_dets([det.as_dict() for det in dets]),
                     })
                     if len(frames) % report_every == 0:
                         self.emit({"event": "progress", "id": job_id, "done": index + 1,
@@ -410,7 +330,7 @@ class Worker:
         scheme = self._scheme(task.get("scheme"))
         files = [str(f) for f in task.get("files") or []]
         conf = float(task["conf"] if task.get("conf") is not None else scheme["conf"])
-        classes = _class_filter(task.get("classes"))
+        classes = class_filter(task.get("classes"))
         out_dir = Path(task.get("out_dir") or self.root / "runs/ui/export")
         out_dir.mkdir(parents=True, exist_ok=True)
         total = len(files)
@@ -420,10 +340,10 @@ class Worker:
             if self._cancelled():
                 raise Cancelled()
             result = self._image_result(scheme, file)
-            image = _read_image(file)
+            image = read_image(file)
             if image is None:
                 raise JobError(f"无法读取图片：{file}")
-            dets = _filter_dets(result["dets"], conf, classes)
+            dets = filter_dets(result["dets"], conf, classes)
             drawn = draw_detections(image, dets, self.class_map)
             target = out_dir / f"{Path(file).stem}.jpg"
             ok, buffer = cv2.imencode(".jpg", drawn, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
@@ -444,7 +364,7 @@ class Worker:
         path = str(task.get("path"))
         step = max(1, int(task.get("step") or 1))
         conf = float(task["conf"] if task.get("conf") is not None else scheme["conf"])
-        classes = _class_filter(task.get("classes"))
+        classes = class_filter(task.get("classes"))
         out = Path(task.get("out") or self.root / "runs/ui/export/带框视频.mp4")
         out.parent.mkdir(parents=True, exist_ok=True)
         started = time.perf_counter()
@@ -471,7 +391,7 @@ class Worker:
                 if not ok:
                     break
                 if index in by_frame:
-                    current = _filter_dets(by_frame[index], conf, classes)
+                    current = filter_dets(by_frame[index], conf, classes)
                 if current:
                     frame = draw_detections(frame, current, self.class_map)
                 sink.write(frame)

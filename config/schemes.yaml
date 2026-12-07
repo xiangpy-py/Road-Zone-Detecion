@@ -26,8 +26,19 @@ s3_tiled:
   full_pass: true
   nms_iou: 0.5
 
+s4_960_tiled_ft:
+  label: 分块 960 微调
+  model: models/s4_11s_960_tileft.onnx
+  imgsz: 960
+  tile: 960
+  overlap: 0.1
+  full_pass: true
+  nms_iou: 0.5
+
 # 实验记录（不参与桌面推理）：
 # - s0_world：零样本 YOLO-World v2-s，dev 150 张；640 长提示词 AP50 .050，1280 短提示词 AP50 .070。
 # - s1_11n_640：test AP .274 / AP50 .459 / AP_S .079，GPU 单帧 22.7 ms。
 # - s2_11s_960：test AP .386 / AP50 .593 / AP_S .172，GPU 单帧 20.0 ms。
 # - s3_11s_960_t960_o10_full：test AP .421 / AP50 .637 / AP_S .249，GPU 单帧 123.9 ms。
+# - s4_11s_960_tileft：训练即分块（tile=960/overlap=0.1，60 轮，best@46）；test AP .458 / AP50 .677 /
+#   AP_S .278，GPU 单帧 114.4 ms。整图推理反而退化（AP50 .580），只在分块模式下用。

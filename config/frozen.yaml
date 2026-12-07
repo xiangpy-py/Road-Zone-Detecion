@@ -38,6 +38,7 @@ bootstrap:
   s2_ap50_point: 0.593
   s2_ap50_ci: [0.574, 0.612]
   s3_ap50: {point: 0.637, ci: [0.619, 0.656]}
+  s4_ap50: {point: 0.677, ci: [0.659, 0.695], table: runs/eval/bootstrap_s4.md}
 selection:   # dev 600 张，去重 GT、maxDets=300 后重跑
   split: dev
   images: 600
@@ -54,8 +55,24 @@ test:
        ms_median_cuda: 20.0}
   s1: {AP: 0.274, AP50: 0.459, AP75: 0.273, AP_S: 0.079, AP_M: 0.291, AP_L: 0.496,
        ms_median_cuda: 22.7}
-resolution_ablation:   # 同一份 11n 权重，只改推理分辨率
-  s1_640: {AP: 0.274, AP50: 0.459, AP_S: 0.079}
+s4_tiled_ft:   # 分块微调：训练输入就是 960 切块，与 s3 的分块推理对齐；不改网络结构
+  frozen_at: 2026-12-04
+  weights: runs/s4_11s_960_tileft/weights/best.pt
+  weights_sha256: 37973ee1b1547e7b3005e64b0716e7c1575f70c9b08722846e254d7678b39eac
+  onnx: models/s4_11s_960_tileft.onnx
+  onnx_sha256: 696db4f765a1a806ece88ba3af3167340c6d4da3ea465058fa0d80a0d60d711c
+  arch: YOLO11s
+  imgsz: 960
+  train: {epochs: 60, batch: 16, tile: 960, tile_overlap: 0.1, cos_lr: true, patience: 20,
+          best_epoch: 46, best_val: {AP50: 0.672, AP: 0.468}, last_val: {AP50: 0.654, AP: 0.455}}
+  dev_tiled: {AP: 0.461, AP50: 0.674, AP75: 0.485, AP_S: 0.297, AP_M: 0.492, AP_L: 0.617}
+  dev_whole: {AP: 0.394, AP50: 0.586, AP_S: 0.155, AP_L: 0.611}
+  test_tiled: {AP: 0.458, AP50: 0.677, AP75: 0.475, AP_S: 0.278, AP_M: 0.468, AP_L: 0.579,
+               preds: 89653, ms_median_cuda: 114.4, ms_p95_cuda: 125.8}
+  test_whole: {AP: 0.378, AP50: 0.580, AP75: 0.392, AP_S: 0.149, AP_L: 0.584, ms_median_cuda: 14.6}
+  stress_tiled: {AP: 0.393, AP50: 0.608, AP_S: 0.331}
+  note: 分块推理全面超过 s3，整图推理反而退化；误检大幅减少（test 预测框 209672 → 89653）
+resolution_ablation:   # 同一份 11n 权重，只改推理分辨率  s1_640: {AP: 0.274, AP50: 0.459, AP_S: 0.079}
   s1_960_infer: {AP: 0.334, AP50: 0.548, AP_S: 0.139}
   note: 训练分辨率仍是 640，这里只隔离"推理分辨率"的效果
 threshold_scan:
