@@ -166,7 +166,9 @@ def write_csv(path: Path, rows: list[list[str]]) -> None:
 def describe(session: Session, scheme: dict, conf: float, classes: set[int] | None) -> str:
     mode = f"分块 {scheme['tile']}px" if scheme["tile"] else f"整图 {scheme['imgsz']}px"
     chosen = "全部" if classes is None else ",".join(str(v) for v in sorted(classes))
-    return f"方案 {scheme['label']} ({scheme['key']}) · {mode} · conf≥{conf:.2f} · 类别 {chosen}"
+    arch = scheme.get("arch") or "未知架构"
+    return (f"方案 {scheme['label']} ({scheme['key']}) · {arch} · {mode} · "
+            f"conf≥{conf:.2f} · 类别 {chosen}")
 
 
 def cmd_list(args: argparse.Namespace, session: Session) -> int:
@@ -177,7 +179,8 @@ def cmd_list(args: argparse.Namespace, session: Session) -> int:
     for scheme in session.schemes.values():
         mode = f"分块 {scheme['tile']}px" if scheme["tile"] else "整图"
         state = "可用" if scheme["available"] else (scheme["reason"] or "不可用")
-        print(f"  {scheme['key']:<10} {scheme['label']:<12} {mode:<10} "
+        arch = scheme.get("arch") or "未知"
+        print(f"  {scheme['key']:<15} {scheme['label']:<12} {arch:<8} {mode:<10} "
               f"imgsz={scheme['imgsz']:<4} conf={scheme['conf']:.2f}  {state}")
     return 0
 

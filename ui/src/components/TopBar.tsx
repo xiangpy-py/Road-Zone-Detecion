@@ -1,4 +1,5 @@
 import type { Mode, ReadyPayload } from "../types";
+import { ExportMenu, type ExportAction } from "./ExportMenu";
 
 interface Props {
   ready: ReadyPayload | null;
@@ -13,12 +14,7 @@ interface Props {
   onCancel: () => void;
   onImportImages: () => void;
   onImportVideo: () => void;
-  onExportCsv: () => void;
-  onExportImages: () => void;
-  onExportVideo: () => void;
-  canExportCsv: boolean;
-  canExportImages: boolean;
-  canExportVideo: boolean;
+  exportActions: ExportAction[];
   onOpenLog: () => void;
 }
 
@@ -33,6 +29,31 @@ function Logo() {
   );
 }
 
+function modeLabel(tile: number | null, imgsz: number): string {
+  return tile ? `分块 ${tile}` : `整图 ${imgsz}`;
+}
+
+function schemeFile(model: string): string {
+  return model.split(/[\\/]/).pop() ?? model;
+}
+
+function schemeTitle(scheme: ReadyPayload["schemes"][number]): string {
+  return [
+    `模型：${scheme.model}`,
+    `架构：${scheme.arch || "未知"}`,
+    `输入：${scheme.imgsz}×${scheme.imgsz}`,
+    scheme.tile
+      ? `推理：分块 ${scheme.tile}，重叠 ${scheme.overlap}${scheme.full_pass ? "，补一次整图" : ""}`
+      : "推理：整图",
+    `NMS IoU：${scheme.nms_iou}`,
+    `max_det：${scheme.max_det}`,
+    `默认 conf：${scheme.conf}`,
+    scheme.note ? `说明：${scheme.note}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function TopBar(props: Props) {
   const { ready, workerError, mode, onMode, schemeKey, onScheme, running, canRun } = props;
   const schemes = ready?.schemes ?? [];
@@ -44,6 +65,14 @@ export function TopBar(props: Props) {
     : ready
       ? { tone: "ok", text: "worker 就绪" }
       : { tone: "idle", text: "worker 启动中" };
+
+  const hint = missing.length > 0
+    ? `${missing.length} 个方案缺少模型文件`
+    : running
+      ? "检测进行中，完成后可导出"
+      : mode === "video"
+        ? "导入视频后开始检测，拖动时间轴查看逐帧结果"
+        : "选好模型后开始检测；导出入口会说明还缺什么";
 
   return (
     <div className="topbar-wrap">
@@ -74,13 +103,17 @@ export function TopBar(props: Props) {
         </div>
 
         <label className="field scheme-field">
-          <span>检测方案</span>
-          <select value={schemeKey} onChange={(event) => onScheme(event.target.value)}>
+          <span>检测模型</span>
+          <select
+            value={schemeKey}
+            onChange={(event) => onScheme(event.target.value)}
+            aria-label="选择检测模型"
+          >
             {schemes.length === 0 && <option value="">未加载</option>}
             {schemes.map((scheme) => (
               <option key={scheme.key} value={scheme.key} disabled={!scheme.available}>
-                {scheme.label}
-                {scheme.tile ? ` · 分块 ${scheme.tile}` : ` · ${scheme.imgsz}px`}
+                {scheme.label} · {scheme.arch || "未知架构"} ·{" "}
+                {scheme.tile ? "分块" : "整图"}
                 {scheme.available ? "" : "（模型缺失）"}
               </option>
             ))}
@@ -88,10 +121,15 @@ export function TopBar(props: Props) {
         </label>
 
         {active && (
-          <div className="scheme-meta" title={active.model}>
-            <span>{active.imgsz}px</span>
-            <span>IoU {active.nms_iou}</span>
-            <span>初始 conf {active.conf}</span>
+          <div
+            className={`model-plate ${active.available ? "" : "missing"}`}
+            title={schemeTitle(active)}
+          >
+            <span className="model-plate-label">当前模型</span>
+            <span className="model-plate-arch">{active.arch || "自定义模型"}</span>
+            <span className="model-plate-mode">{modeLabel(active.tile, active.imgsz)}</span>
+            <span className="model-plate-file mono">{schemeFile(active.model)}</span>
+            {!active.available && <span className="model-plate-warn">模型缺失</span>}
           </div>
         )}
 
@@ -127,35 +165,8 @@ export function TopBar(props: Props) {
           </button>
         </div>
         <div className="tool-divider" />
-        <div className="tool-group">
-          <span className="tool-label">导出</span>
-          <button type="button" className="btn ghost" onClick={props.onExportCsv} disabled={!props.canExportCsv}>
-            CSV
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={props.onExportImages}
-            disabled={!props.canExportImages}
-          >
-            标注图片
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={props.onExportVideo}
-            disabled={!props.canExportVideo}
-          >
-            带框视频
-          </button>
-        </div>
-        <div className="toolbar-hint">
-          {missing.length > 0
-            ? `${missing.length} 个方案缺少模型文件`
-            : mode === "video"
-              ? "导入视频后开始检测，拖动时间轴查看逐帧结果"
-              : "拖动阈值、勾选类别只重绘画面，不会重新推理"}
-        </div>
+        <ExportMenu actions={props.exportActions} />
+        <div className="toolbar-hint">{hint}</div>
       </div>
 
       {missing.length > 0 && (

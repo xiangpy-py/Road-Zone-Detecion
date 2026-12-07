@@ -95,6 +95,8 @@ def load_schemes(path: Path, defaults: dict, root: Path | None = None) -> dict[s
         schemes[str(key)] = {
             "key": str(key),
             "label": str(value.get("label") or key),
+            "arch": str(value.get("arch") or ""),
+            "note": str(value.get("note") or ""),
             "model": model,
             "model_abs": str(model_path),
             "imgsz": int(value.get("imgsz") or 640),

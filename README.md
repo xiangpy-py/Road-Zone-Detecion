@@ -14,6 +14,8 @@ pnpm --dir ui install          # 前端依赖
 cargo tauri dev                # 在仓库根目录执行
 ```
 
+界面操作细节见 [ui/使用说明.md](ui/使用说明.md)。
+
 依赖：Rust 1.77+、Node 20+、pnpm、webkit2gtk-4.1、ffmpeg（导出视频用）。首次启动会编译 Rust 依赖。Linux 下文件选择器走 XDG Desktop Portal（`tauri-plugin-dialog` 的 `xdg-portal` 特性），KDE 会弹出系统原生对话框；选中的文件会动态加入 asset 协议白名单，不必放在 `$HOME` 下。
 
 ### 终端接口
@@ -38,7 +40,7 @@ shixi2 worker   # 以 NDJSON 协议常驻，等价于 python -m shixi2.worker
 - `models/s2_11s_960.onnx` — 高精度 960，同时供分块 960 使用
 - `models/s4_11s_960_tileft.onnx` — 分块 960 微调版，test AP50 .677（比 s2 的分块方案高 4 点）
 
-模型文件不进仓库（`/models/` 已忽略）。缺失时界面顶部显示黄色提示、方案下拉标注“模型缺失”，应用不会崩溃。桌面端默认阈值与 `max_det` 来自 `config/frozen.yaml` 的 `inference.conf_app_whole` / `conf_app_tiled` / `max_det`；`config/schemes.yaml` 只描述模型和切片几何。
+模型文件不进仓库（`/models/` 已忽略）。缺失时界面顶部显示黄色提示、方案下拉标注“模型缺失”，应用不会崩溃。桌面端默认阈值与 `max_det` 来自 `config/frozen.yaml` 的 `inference.conf_app_whole` / `conf_app_tiled` / `max_det`；`config/schemes.yaml` 描述模型、切片几何和展示用的架构/说明。顶部“检测模型”下拉和旁边的模型牌会显示 YOLO11n / YOLO11s、整图/分块和 ONNX 文件名，悬停可看完整路径、输入尺寸、NMS IoU、max_det 与默认 conf。
 
 ### 目录
 
@@ -48,7 +50,7 @@ shixi2 worker   # 以 NDJSON 协议常驻，等价于 python -m shixi2.worker
 - `src/shixi2/cli.py` — 终端接口（`shixi2 list/image/video/worker`）
 - `src/shixi2/config.py` — 类别、方案与桌面默认阈值加载，worker 与 CLI 共用
 - `src/shixi2/drawing.py` — 导出图片/视频的绘制与编码
-- `config/classes.yaml` — 9 类唯一来源；`config/schemes.yaml` — 方案参数
+- `config/classes.yaml` — 9 类唯一来源；`config/schemes.yaml` — 方案参数与模型展示信息
 
 ### worker 协议
 
@@ -60,7 +62,7 @@ stdin/stdout 逐行 JSON（NDJSON），stdout 只输出协议，日志一律 std
 
 - 图片：导入后点“开始检测”，拖阈值、勾类别即时生效；滚轮缩放、拖拽平移。
 - 视频：按步长（1/2/5/10 帧）抽帧推理，播放时按时间叠加框；点结果表行跳帧。
-- 导出：CSV（UTF-8 BOM，Excel 直接可读）、标注图片（JPG，中文标签）、带框视频（H.264，尽量复制原音频）。
+- 导出：工具栏的“导出”菜单列出 CSV、标注图片、带框视频；每个动作会显示是否可用及原因（未导入、模型缺失、检测进行中、当前筛选无结果）。CSV（UTF-8 BOM，Excel 直接可读）使用当前筛选结果；标注图片（JPG，中文标签）和带框视频（H.264，尽量复制原音频）会把当前阈值/类别传给 worker，复用已检测结果，缺失时才重新推理。
 - 取消：任务中途取消后 worker 继续可用；worker 意外退出可在日志弹窗里重启。
 
 ### 已知限制

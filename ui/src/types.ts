@@ -8,6 +8,8 @@ export interface ClassInfo {
 export interface SchemeInfo {
   key: string;
   label: string;
+  arch?: string;
+  note?: string;
   model: string;
   imgsz: number;
   tile: number | null;

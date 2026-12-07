@@ -10,9 +10,18 @@ interface Props {
   showLabels: boolean;
   hasResult: boolean;
   resultError?: string;
+  schemeLabel?: string;
 }
 
-export function ImageStage({ path, dets, classes, showLabels, hasResult, resultError }: Props) {
+export function ImageStage({
+  path,
+  dets,
+  classes,
+  showLabels,
+  hasResult,
+  resultError,
+  schemeLabel,
+}: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; view: View } | null>(null);
@@ -136,6 +145,11 @@ export function ImageStage({ path, dets, classes, showLabels, hasResult, resultE
           }}
         />
         <canvas ref={canvasRef} className="stage-canvas" />
+        {!hasResult && !resultError && (
+          <div className="stage-empty-tag">
+            {schemeLabel ? `当前模型（${schemeLabel}）尚未检测这张图片` : "当前模型尚未检测这张图片"}
+          </div>
+        )}
         {hasResult && dets.length === 0 && (
           <div className="stage-empty-tag">当前筛选下没有目标</div>
         )}

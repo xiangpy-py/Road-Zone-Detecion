@@ -9,6 +9,7 @@ import { ResultTable } from "./components/ResultTable";
 import { TopBar } from "./components/TopBar";
 import { VideoStage } from "./components/VideoStage";
 import { frameResultAt } from "./lib/draw";
+import type { ExportAction } from "./components/ExportMenu";
 import type {
   Detection,
   ExportedPayload,
@@ -39,6 +40,9 @@ const resultKey = (scheme: string, file: string) => `${scheme}|${file}`;
 const IMAGE_RE = /\.(jpe?g|png|bmp|webp|tiff?)$/i;
 const VIDEO_RE = /\.(mp4|mov|mkv|avi|webm|m4v)$/i;
 const CSV_HEADER = ["文件", "类别ID", "类别", "置信度", "x1", "y1", "x2", "y2", "耗时ms"];
+
+const schemeMode = (scheme: { tile: number | null; imgsz: number } | null) =>
+  scheme ? (scheme.tile ? `分块 ${scheme.tile}` : `整图 ${scheme.imgsz}`) : "";
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<WorkerSnapshot>({ ready: null, error: null, busy: null });
@@ -360,9 +364,21 @@ export default function App() {
   }, [mode, videoPayload, currentResults, allow, classMap]);
 
   const selectScheme = (key: string) => {
-    setSchemeKey(key);
+    if (key === schemeKey) return;
     const target = ready?.schemes.find((item) => item.key === key);
+    setSchemeKey(key);
     if (target) setConf(target.conf);
+    if (
+      target &&
+      images.length > 0 &&
+      !running &&
+      !Object.values(imageResults).some((result) => result.scheme === target.key)
+    ) {
+      notify(
+        "info",
+        `已切换到 ${target.arch || target.label}（${schemeMode(target)}），当前图片需要重新检测`,
+      );
+    }
   };
 
   const toggleClass = (id: number) => {
@@ -462,7 +478,14 @@ export default function App() {
   };
 
   const exportCsv = async () => {
-    if (!csvRows.length) return;
+    if (running) {
+      notify("info", "检测进行中，完成后可导出 CSV");
+      return;
+    }
+    if (!csvRows.length) {
+      notify("info", "当前筛选下没有结果，先完成检测或调低置信度阈值");
+      return;
+    }
     try {
       const path = await api.pickSavePath(
         `检测结果-${schemeKey || "scheme"}-${timestamp()}.csv`,
@@ -478,7 +501,22 @@ export default function App() {
   };
 
   const exportImages = async () => {
-    if (!scheme?.available || !images.length) return;
+    if (!scheme) {
+      notify("error", "请先选择检测模型");
+      return;
+    }
+    if (!scheme.available) {
+      notify("error", scheme.reason ?? "当前模型不可用");
+      return;
+    }
+    if (!images.length) {
+      notify("info", "先导入图片再导出标注图片");
+      return;
+    }
+    if (running) {
+      notify("info", "检测进行中，完成后可导出标注图片");
+      return;
+    }
     try {
       const directory = await api.pickDirectory();
       if (!directory) return;
@@ -504,7 +542,22 @@ export default function App() {
   };
 
   const exportVideo = async () => {
-    if (!scheme?.available || !video) return;
+    if (!scheme) {
+      notify("error", "请先选择检测模型");
+      return;
+    }
+    if (!scheme.available) {
+      notify("error", scheme.reason ?? "当前模型不可用");
+      return;
+    }
+    if (!video) {
+      notify("info", "先在视频模式导入视频再导出");
+      return;
+    }
+    if (running) {
+      notify("info", "检测进行中，完成后可导出带框视频");
+      return;
+    }
     try {
       const stem = video.name.replace(/\.[^.]+$/, "");
       const path = await api.pickSavePath(`带框-${stem}.mp4`, "视频", ["mp4"]);
@@ -529,6 +582,54 @@ export default function App() {
     } catch (error) {
       notify("error", String(error));
     }
+  };
+
+  const exportActions: ExportAction[] = [
+    {
+      key: "csv",
+      label: "检测结果 CSV",
+      description: `${csvRows.length} 条结果 · UTF-8 BOM，Excel 可直接打开`,
+      enabled: csvRows.length > 0 && !running,
+      reason: running
+        ? "检测进行中，完成后可导出"
+        : "先完成检测，且当前筛选下至少有一条结果",
+      onSelect: exportCsv,
+    },
+    {
+      key: "images",
+      label: "标注图片 JPG",
+      description: images.length
+        ? `按当前阈值与类别重绘 ${images.length} 张图片`
+        : "导入图片后可导出",
+      enabled: Boolean(scheme?.available) && images.length > 0 && !running,
+      reason: !scheme
+        ? "请先选择检测模型"
+        : !scheme.available
+          ? (scheme.reason ?? "当前模型不可用")
+          : images.length === 0
+            ? "先导入图片"
+            : "检测进行中，完成后可导出",
+      onSelect: exportImages,
+    },
+    {
+      key: "video",
+      label: "带框视频 MP4",
+      description: video ? "按当前阈值与类别重绘，尽量保留原音频" : "视频模式下可用",
+      enabled: Boolean(scheme?.available) && Boolean(video) && !running,
+      reason: !scheme
+        ? "请先选择检测模型"
+        : !scheme.available
+          ? (scheme.reason ?? "当前模型不可用")
+          : !video
+            ? "先在视频模式导入视频"
+            : "检测进行中，完成后可导出",
+      onSelect: exportVideo,
+    },
+  ];
+
+  const resetFilters = () => {
+    if (scheme) setConf(scheme.conf);
+    setSelectedClasses(new Set(classes.map((item) => item.id)));
   };
 
   const openLog = async () => {
@@ -573,11 +674,23 @@ export default function App() {
           showLabels={showLabels}
           hasResult={Boolean(activeResult)}
           resultError={activeResult?.error}
+          schemeLabel={scheme ? `${scheme.arch || scheme.label} · ${schemeMode(scheme)}` : undefined}
         />
       ) : (
         <div className="empty-state">
           <h2>导入图片开始检测</h2>
           <p>支持 jpg / png / bmp / webp，可多选，也可以直接把文件拖进窗口。</p>
+          <ol className="empty-steps">
+            <li><span>1</span>导入图片</li>
+            <li><span>2</span>选择模型并开始检测</li>
+            <li><span>3</span>筛选结果并导出</li>
+          </ol>
+          {scheme && (
+            <div className="empty-model">
+              当前模型 <strong>{scheme.arch || scheme.label}</strong> · {schemeMode(scheme)} ·{" "}
+              <span className="mono">{basename(scheme.model)}</span>
+            </div>
+          )}
           <div className="empty-actions">
             <button type="button" className="btn primary" onClick={importImages}>
               导入图片
@@ -596,11 +709,23 @@ export default function App() {
         showLabels={showLabels}
         seek={seek}
         onTime={setVideoTime}
+        schemeLabel={scheme ? `${scheme.arch || scheme.label} · ${schemeMode(scheme)}` : undefined}
       />
     ) : (
       <div className="empty-state">
         <h2>导入视频开始检测</h2>
         <p>逐帧推理后可在画面上叠加检测框，播放时实时跟随。</p>
+        <ol className="empty-steps">
+          <li><span>1</span>导入视频</li>
+          <li><span>2</span>选择模型并开始检测</li>
+          <li><span>3</span>播放、筛选并导出</li>
+        </ol>
+        {scheme && (
+          <div className="empty-model">
+            当前模型 <strong>{scheme.arch || scheme.label}</strong> · {schemeMode(scheme)} ·{" "}
+            <span className="mono">{basename(scheme.model)}</span>
+          </div>
+        )}
         <div className="empty-actions">
           <button type="button" className="btn primary" onClick={importVideo}>
             导入视频
@@ -627,12 +752,7 @@ export default function App() {
         onCancel={cancelJob}
         onImportImages={importImages}
         onImportVideo={importVideo}
-        onExportCsv={exportCsv}
-        onExportImages={exportImages}
-        onExportVideo={exportVideo}
-        canExportCsv={csvRows.length > 0}
-        canExportImages={Boolean(scheme?.available) && images.length > 0 && !running}
-        canExportVideo={Boolean(scheme?.available) && Boolean(video) && !running}
+        exportActions={exportActions}
         onOpenLog={openLog}
       />
 
@@ -683,6 +803,8 @@ export default function App() {
         onToggle={() => setResultsOpen((value) => !value)}
         onLocate={locate}
         unitLabel={mode === "video" ? "当前帧" : ""}
+        hasAnyResults={currentResults.length > 0}
+        onResetFilters={resetFilters}
         stats={{
           classes,
           counts: classCounts,
@@ -719,7 +841,7 @@ export default function App() {
             <>
               <span className="muted">{mode === "image" ? "图片模式" : "视频模式"}</span>
               <span className="status-sep">·</span>
-              <span>{scheme ? scheme.label : "未选择方案"}</span>
+              <span>{scheme ? `${scheme.arch || "模型"} · ${schemeMode(scheme)}` : "未选择模型"}</span>
               <span className="status-sep">·</span>
               <span>conf ≥ {conf.toFixed(2)}</span>
               <span className="status-sep">·</span>

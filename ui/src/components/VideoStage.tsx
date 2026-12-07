@@ -10,9 +10,18 @@ interface Props {
   showLabels: boolean;
   seek: { time: number; nonce: number } | null;
   onTime: (time: number) => void;
+  schemeLabel?: string;
 }
 
-export function VideoStage({ path, payload, classes, showLabels, seek, onTime }: Props) {
+export function VideoStage({
+  path,
+  payload,
+  classes,
+  showLabels,
+  seek,
+  onTime,
+  schemeLabel,
+}: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -91,7 +100,11 @@ export function VideoStage({ path, payload, classes, showLabels, seek, onTime }:
       <div className="stage video-stage">
         <video ref={videoRef} src={fileSrc(path)} controls preload="metadata" />
         <canvas ref={canvasRef} className="stage-canvas" />
-        {!payload && <div className="stage-empty-tag">尚未检测这段视频</div>}
+        {!payload && (
+          <div className="stage-empty-tag">
+            {schemeLabel ? `当前模型（${schemeLabel}）尚未检测这段视频` : "当前模型尚未检测这段视频"}
+          </div>
+        )}
       </div>
       {payload && (
         <div className="stage-tools">

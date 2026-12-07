@@ -9,6 +9,8 @@ interface Props {
   onToggle: () => void;
   onLocate: (row: TableRow) => void;
   unitLabel: string;
+  hasAnyResults: boolean;
+  onResetFilters: () => void;
   stats: StatsData;
 }
 
@@ -17,7 +19,17 @@ type Tab = "table" | "stats";
 
 const LIMIT = 2000;
 
-export function ResultTable({ rows, classes, open, onToggle, onLocate, unitLabel, stats }: Props) {
+export function ResultTable({
+  rows,
+  classes,
+  open,
+  onToggle,
+  onLocate,
+  unitLabel,
+  hasAnyResults,
+  onResetFilters,
+  stats,
+}: Props) {
   const [tab, setTab] = useState<Tab>("table");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "conf", desc: true });
@@ -152,7 +164,16 @@ export function ResultTable({ rows, classes, open, onToggle, onLocate, unitLabel
                 {visible.length === 0 && (
                   <tr>
                     <td colSpan={5} className="empty-row">
-                      没有符合当前筛选的结果
+                      {hasAnyResults ? (
+                        <span className="empty-inline">
+                          当前阈值或类别下没有结果。
+                          <button type="button" className="link" onClick={onResetFilters}>
+                            重置筛选
+                          </button>
+                        </span>
+                      ) : (
+                        "还没有检测结果。导入图片或视频后点击“开始检测”。"
+                      )}
                     </td>
                   </tr>
                 )}

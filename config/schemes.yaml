@@ -5,6 +5,8 @@
 
 s1_640:
   label: 快速 640
+  arch: YOLO11n
+  note: COCO 预训练，640 整图，速度优先
   model: models/s1_11n_640.onnx
   imgsz: 640
   tile: null
@@ -12,6 +14,8 @@ s1_640:
 
 s2_960:
   label: 高精度 960
+  arch: YOLO11s
+  note: 960 整图，精度优先
   model: models/s2_11s_960.onnx
   imgsz: 960
   tile: null
@@ -19,6 +23,8 @@ s2_960:
 
 s3_tiled:
   label: 分块 960
+  arch: YOLO11s
+  note: 复用 S2 权重，960 分块并补一次整图，小目标召回更高
   model: models/s2_11s_960.onnx
   imgsz: 960
   tile: 960
@@ -28,6 +34,8 @@ s3_tiled:
 
 s4_960_tiled_ft:
   label: 分块 960 微调
+  arch: YOLO11s
+  note: 960 切片微调，只在分块模式下使用
   model: models/s4_11s_960_tileft.onnx
   imgsz: 960
   tile: 960
