@@ -237,6 +237,47 @@ pub fn pick_video(window: WebviewWindow) -> Option<String> {
 }
 
 #[tauri::command(async)]
+pub fn pick_model(window: WebviewWindow) -> Option<String> {
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("ONNX 模型", &["onnx"])
+        .blocking_pick_file()
+        .and_then(file_path_string);
+    if let Some(path) = &file {
+        allow_asset(&window, path);
+    }
+    file
+}
+
+#[tauri::command]
+pub fn register_custom_model(
+    state: State<'_, WorkerState>,
+    path: String,
+    imgsz: Option<u32>,
+    tile: Option<u32>,
+    overlap: Option<f64>,
+    full_pass: Option<bool>,
+    conf: Option<f64>,
+    max_det: Option<u32>,
+    nms_iou: Option<f64>,
+) -> Result<u64, String> {
+    let id = next_id(&state);
+    claim(&state, id, "加载自定义模型")?;
+    send_or_release(
+        &state,
+        json!({
+            "id": id, "op": "add_custom_scheme", "path": path,
+            "imgsz": imgsz, "tile": tile, "overlap": overlap,
+            "full_pass": full_pass, "conf": conf, "max_det": max_det,
+            "nms_iou": nms_iou
+        }),
+    )?;
+    Ok(id)
+}
+
+#[tauri::command(async)]
 pub fn pick_directory(window: WebviewWindow) -> Option<String> {
     window
         .dialog()

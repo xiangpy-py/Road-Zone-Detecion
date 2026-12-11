@@ -5,12 +5,14 @@ import { api, basename, on, timestamp } from "./api";
 import { FileList } from "./components/FileList";
 import { FilterPanel } from "./components/FilterPanel";
 import { ImageStage } from "./components/ImageStage";
+import { ModelPickerDialog } from "./components/ModelPickerDialog";
 import { ResultTable } from "./components/ResultTable";
 import { TopBar } from "./components/TopBar";
 import { VideoStage } from "./components/VideoStage";
 import { frameResultAt } from "./lib/draw";
 import type { ExportAction } from "./components/ExportMenu";
 import type {
+  CustomModelParams,
   Detection,
   ExportedPayload,
   ImageResult,
@@ -40,6 +42,8 @@ const resultKey = (scheme: string, file: string) => `${scheme}|${file}`;
 const IMAGE_RE = /\.(jpe?g|png|bmp|webp|tiff?)$/i;
 const VIDEO_RE = /\.(mp4|mov|mkv|avi|webm|m4v)$/i;
 const CSV_HEADER = ["文件", "类别ID", "类别", "置信度", "x1", "y1", "x2", "y2", "耗时ms"];
+const CUSTOM_SCHEME = "custom";
+const CUSTOM_OPTION = "__custom__";
 
 const schemeMode = (scheme: { tile: number | null; imgsz: number } | null) =>
   scheme ? (scheme.tile ? `分块 ${scheme.tile}` : `整图 ${scheme.imgsz}`) : "";
@@ -66,8 +70,10 @@ export default function App() {
   const [resultsOpen, setResultsOpen] = useState(true);
   const [logOpen, setLogOpen] = useState(false);
   const [logText, setLogText] = useState("");
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
   const initialized = useRef(false);
+  const pendingCustom = useRef(false);
 
   const notify = useCallback((kind: Notice["kind"], message: string) => {
     setNotice({ kind, message });
@@ -81,10 +87,26 @@ export default function App() {
 
   const applyReady = useCallback((payload: ReadyPayload) => {
     setSnapshot((prev) => ({ ready: payload, error: null, busy: prev.busy }));
-    setSchemeKey((prev) => {
-      if (prev && payload.schemes.some((scheme) => scheme.key === prev)) return prev;
-      return payload.schemes.find((scheme) => scheme.available)?.key ?? payload.schemes[0]?.key ?? "";
-    });
+    const custom = pendingCustom.current
+      ? payload.schemes.find((scheme) => scheme.key === CUSTOM_SCHEME && scheme.available)
+      : null;
+    if (custom) {
+      pendingCustom.current = false;
+      setSchemeKey(CUSTOM_SCHEME);
+      setConf(custom.conf);
+      setImageResults((prev) => {
+        const next = { ...prev };
+        for (const key of Object.keys(next)) {
+          if (next[key].scheme === CUSTOM_SCHEME) delete next[key];
+        }
+        return next;
+      });
+    } else {
+      setSchemeKey((prev) => {
+        if (prev && payload.schemes.some((scheme) => scheme.key === prev)) return prev;
+        return payload.schemes.find((scheme) => scheme.available)?.key ?? payload.schemes[0]?.key ?? "";
+      });
+    }
     if (!initialized.current) {
       initialized.current = true;
       setSelectedClasses(new Set(payload.classes.map((item) => item.id)));
@@ -364,6 +386,10 @@ export default function App() {
   }, [mode, videoPayload, currentResults, allow, classMap]);
 
   const selectScheme = (key: string) => {
+    if (key === CUSTOM_OPTION) {
+      setModelPickerOpen(true);
+      return;
+    }
     if (key === schemeKey) return;
     const target = ready?.schemes.find((item) => item.key === key);
     setSchemeKey(key);
@@ -475,6 +501,20 @@ export default function App() {
     } catch (error) {
       notify("error", String(error));
     }
+  };
+
+  const registerCustomModel = (params: CustomModelParams) => {
+    pendingCustom.current = true;
+    api
+      .registerCustomModel(params)
+      .then(() => {
+        setModelPickerOpen(false);
+        notify("info", "正在加载自定义模型，完成后自动切换");
+      })
+      .catch((error) => {
+        pendingCustom.current = false;
+        notify("error", String(error));
+      });
   };
 
   const exportCsv = async () => {
@@ -614,7 +654,11 @@ export default function App() {
     {
       key: "video",
       label: "带框视频 MP4",
-      description: video ? "按当前阈值与类别重绘，尽量保留原音频" : "视频模式下可用",
+      description: video
+        ? ready?.ffmpeg === false
+          ? "按当前阈值与类别重绘；未检测到 ffmpeg，改用 OpenCV 编码（无音频）"
+          : "按当前阈值与类别重绘，尽量保留原音频"
+        : "视频模式下可用",
       enabled: Boolean(scheme?.available) && Boolean(video) && !running,
       reason: !scheme
         ? "请先选择检测模型"
@@ -746,6 +790,7 @@ export default function App() {
         onMode={setMode}
         schemeKey={schemeKey}
         onScheme={selectScheme}
+        onPickCustomModel={() => setModelPickerOpen(true)}
         running={running}
         canRun={canRun}
         onRun={runDetection}
@@ -875,6 +920,13 @@ export default function App() {
         <div className={`toast ${notice.kind}`} onClick={() => setNotice(null)}>
           {notice.message}
         </div>
+      )}
+
+      {modelPickerOpen && (
+        <ModelPickerDialog
+          onCancel={() => setModelPickerOpen(false)}
+          onSubmit={registerCustomModel}
+        />
       )}
 
       {logOpen && (

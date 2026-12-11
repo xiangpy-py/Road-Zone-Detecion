@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { WorkerSnapshot } from "./types";
+import type { CustomModelParams, WorkerSnapshot } from "./types";
 
 export const api = {
   workerState: () => invoke<WorkerSnapshot>("get_worker_state"),
@@ -25,6 +25,9 @@ export const api = {
   readLog: () => invoke<string>("read_worker_log"),
   pickImages: () => invoke<string[]>("pick_images"),
   pickVideo: () => invoke<string | null>("pick_video"),
+  pickModel: () => invoke<string | null>("pick_model"),
+  registerCustomModel: (params: CustomModelParams) =>
+    invoke<number>("register_custom_model", { ...params }),
   pickDirectory: () => invoke<string | null>("pick_directory"),
   pickSavePath: (defaultName: string, filterName: string, extensions: string[]) =>
     invoke<string | null>("pick_save_path", { defaultName, filterName, extensions }),

@@ -16,11 +16,25 @@ cargo tauri dev                # 在仓库根目录执行
 
 界面操作细节见 [ui/使用说明.md](ui/使用说明.md)。
 
-依赖：Rust 1.77+、Node 20+、pnpm、webkit2gtk-4.1、ffmpeg（导出视频用）。首次启动会编译 Rust 依赖。Linux 下文件选择器走 XDG Desktop Portal（`tauri-plugin-dialog` 的 `xdg-portal` 特性），KDE 会弹出系统原生对话框；选中的文件会动态加入 asset 协议白名单，不必放在 `$HOME` 下。
+依赖：Rust 1.77+、Node 20+、pnpm、ffmpeg（导出视频用）。Linux 还需要 webkit2gtk-4.1；Linux 下文件选择器走 XDG Desktop Portal（`tauri-plugin-dialog` 的 `xdg-portal` 特性），KDE 会弹出系统原生对话框；选中的文件会动态加入 asset 协议白名单，不必放在 `$HOME` 下。Windows 依赖 WebView2 Runtime（Win10 21H2+/Win11 自带，缺失时安装器或 Edge 会补装）。
+
+### Windows
+
+```powershell
+uv sync                  # 在 PowerShell 中执行，venv 位于 .venv\Scripts\
+pnpm --dir ui install
+cargo tauri dev
+```
+
+- Rust 用默认的 `x86_64-pc-windows-msvc` 工具链，装 Visual Studio Build Tools（含 C++ 工作负载）即可。
+- ffmpeg（导出带框视频用）：`winget install ffmpeg`，或从 Gyan FFmpeg 构建下载后把 `bin` 加入 PATH。没装 ffmpeg 时应用照常运行，视频导出退回 OpenCV 编码（无音频），导出菜单会提示。
+- 终端 CLI：`.venv\Scripts\python.exe -m shixi2 list` 等，命令参数与 Linux 一致；`shixi2` 入口在 `uv sync` 后同样可用。
+- `scripts/train_all.sh` 是 bash 脚本，Windows 上用 Git Bash 或 WSL 执行。
+- 中文标注字体自动使用微软雅黑（`%WINDIR%\Fonts\msyh.ttc`），无需额外安装。
 
 ### 终端接口
 
-不启动界面也能检测，入口是 `shixi2`（`uv sync` 后可用），也可以 `.venv/bin/python -m shixi2`：
+不启动界面也能检测，入口是 `shixi2`（`uv sync` 后可用），也可以直接跑 `python -m shixi2`（Linux 用 `.venv/bin/python`，Windows 用 `.venv\Scripts\python.exe`）：
 
 ```bash
 shixi2 list
@@ -29,6 +43,8 @@ shixi2 image --scheme s1_640 --conf 0.5 --classes 2,3 --json a.jpg b.jpg
 shixi2 video --scheme s3_tiled --step 5 --out runs/cli/out.mp4 input.mp4
 shixi2 worker   # 以 NDJSON 协议常驻，等价于 python -m shixi2.worker
 ```
+
+Windows 下等价写法：`.venv\Scripts\python.exe -m shixi2 list`，其余参数不变。
 
 `--classes` 接受类别 id 或中英文名，`all` 表示不过滤；默认置信度取 `config/frozen.yaml` 里对应方案的 `conf_app_*`。`--json` 时 stdout 只有 JSON，人类可读信息走 stderr。CLI 与桌面 worker 共用 `config.py` 的配置加载、`engine.Detector` 和 `drawing`，阈值和绘制结果一致。
 
@@ -67,7 +83,7 @@ stdin/stdout 逐行 JSON（NDJSON），stdout 只输出协议，日志一律 std
 
 ### 已知限制
 
-- 只在 Linux（WebKitGTK 2.54）验证，未做安装包。
+- Linux 上完整验证；Windows 已做代码层适配（venv 路径、字体、ffmpeg 降级），建议在 Windows 上按「Windows」一节跑一遍界面流程确认。未做安装包。
 - 没有多目标跟踪：视频叠加显示最近一个抽样帧的框。
 - 仓库不含演示视频，需自备真实道路视频或用标注帧合成。
 - `beforeDevCommand` / `beforeBuildCommand` 使用对象形式并指定 `cwd: ".."`：Tauri 默认以 `ui/` 为 hook 的工作目录，加 `cwd` 后脚本仍在仓库根执行，命令本身保持 `pnpm --dir ui dev` / `pnpm --dir ui build`。

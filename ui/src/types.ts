@@ -107,6 +107,17 @@ export interface WorkerErrorPayload {
 
 export type Mode = "image" | "video";
 
+export interface CustomModelParams {
+  path: string;
+  imgsz: number | null;
+  tile: number | null;
+  overlap: number;
+  full_pass: boolean;
+  conf: number;
+  max_det: number;
+  nms_iou: number;
+}
+
 export type TableRow = {
   key: string;
   label: string;

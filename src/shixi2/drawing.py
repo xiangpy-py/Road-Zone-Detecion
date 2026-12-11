@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,6 +21,8 @@ FONT_CANDIDATES = [
     "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
     "/System/Library/Fonts/PingFang.ttc",
     "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
+    "C:/Windows/Fonts/simsun.ttc",
 ]
 
 COLORS = ["#2f6fed", "#0e9384", "#c4320a", "#7a5af8", "#dc6803",
@@ -28,6 +31,12 @@ COLORS = ["#2f6fed", "#0e9384", "#c4320a", "#7a5af8", "#dc6803",
 
 @functools.lru_cache(maxsize=1)
 def find_cjk_font() -> str | None:
+    windir = os.environ.get("WINDIR")
+    if windir:
+        for name in ("msyh.ttc", "simhei.ttf", "simsun.ttc"):
+            candidate = Path(windir) / "Fonts" / name
+            if candidate.is_file():
+                return str(candidate)
     for candidate in FONT_CANDIDATES:
         if Path(candidate).is_file():
             return candidate

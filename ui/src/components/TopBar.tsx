@@ -8,6 +8,7 @@ interface Props {
   onMode: (mode: Mode) => void;
   schemeKey: string;
   onScheme: (key: string) => void;
+  onPickCustomModel: () => void;
   running: boolean;
   canRun: boolean;
   onRun: () => void;
@@ -17,6 +18,8 @@ interface Props {
   exportActions: ExportAction[];
   onOpenLog: () => void;
 }
+
+const CUSTOM_OPTION = "__custom__";
 
 function Logo() {
   return (
@@ -106,7 +109,11 @@ export function TopBar(props: Props) {
           <span>检测模型</span>
           <select
             value={schemeKey}
-            onChange={(event) => onScheme(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === CUSTOM_OPTION) props.onPickCustomModel();
+              else onScheme(value);
+            }}
             aria-label="选择检测模型"
           >
             {schemes.length === 0 && <option value="">未加载</option>}
@@ -117,6 +124,7 @@ export function TopBar(props: Props) {
                 {scheme.available ? "" : "（模型缺失）"}
               </option>
             ))}
+            <option value={CUSTOM_OPTION}>自定义模型…（选择 ONNX 文件）</option>
           </select>
         </label>
 

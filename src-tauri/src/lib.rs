@@ -34,6 +34,8 @@ pub fn run() {
             commands::read_worker_log,
             commands::pick_images,
             commands::pick_video,
+            commands::pick_model,
+            commands::register_custom_model,
             commands::pick_directory,
             commands::pick_save_path,
             commands::allow_assets

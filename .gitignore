@@ -1,7 +1,4 @@
 /target
-/datasets/annotations.zip
-/datasets/images.zip
-/datasets/roadwork/
 /data/
 /runs/
 /models/
@@ -11,7 +8,6 @@
 /ui/dist/
 /src-tauri/target/
 /src-tauri/gen/
-/roadwork-dataset
 
 __pycache__/
 *.pyc
@@ -22,3 +18,6 @@ assets/
 docs/
 datasets/
 reports/
+ui/使用说明.md
+pptx/
+report/

@@ -72,7 +72,7 @@ pub fn start(app: &AppHandle, state: &WorkerState) -> Result<(), String> {
         .spawn()
         .map_err(|err| {
             format!(
-                "无法启动 Python worker（{}）：{err}\n提示：确认 .venv 已安装依赖，或系统存在 python3",
+                "无法启动 Python worker（{}）：{err}\n提示：确认 .venv 已安装依赖（Windows 下为 .venv\\Scripts），或系统存在 python",
                 python.display()
             )
         })?;

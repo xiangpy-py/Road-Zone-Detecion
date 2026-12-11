@@ -18,6 +18,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import onnxruntime as ort
 
 from .config import load_app_defaults, load_classes, load_schemes
 from .drawing import VideoSink, draw_detections, ffmpeg_available, find_cjk_font
@@ -25,6 +26,8 @@ from .engine import Detector
 
 DETECT_FLOOR = 0.02
 CACHE_LIMIT = 4000
+CUSTOM_KEY = "custom"
+CUSTOM_MODEL_FILE = "custom_model.json"
 
 
 class JobError(Exception):
@@ -95,6 +98,7 @@ class Worker:
         self.cancel_lock = threading.Lock()
         self.cancelled_ids: set[int] = set()
         self.current_id: int | None = None
+        self._restore_custom_model()
 
     def ready_payload(self) -> dict:
         schemes = [{k: v for k, v in scheme.items() if k != "model_abs"}
@@ -178,6 +182,8 @@ class Worker:
             self._predict_images(task)
         elif op == "predict_video":
             self._predict_video(task)
+        elif op == "add_custom_scheme":
+            self._add_custom_scheme(task)
         elif op == "export_images":
             self._export_images(task)
         elif op == "export_video":
@@ -186,6 +192,107 @@ class Worker:
             self.emit({"event": "pong", "id": task.get("id")})
         else:
             raise JobError(f"未知操作：{op}")
+
+    # ---------- 自定义模型 ----------
+
+    @staticmethod
+    def _session_imgsz(session: "ort.InferenceSession") -> int | None:
+        shape = session.get_inputs()[0].shape
+        if len(shape) < 2:
+            return None
+        height, width = shape[-2], shape[-1]
+        if isinstance(height, int) and isinstance(width, int) and height > 0 and width > 0:
+            return height if height == width else max(height, width)
+        return None
+
+    def _register_custom(self, task: dict, validate: bool) -> dict:
+        path = Path(str(task.get("path") or "")).expanduser()
+        if not path.is_file():
+            raise JobError(f"模型文件不存在：{path}")
+        if path.suffix.lower() != ".onnx":
+            raise JobError(f"只支持 ONNX 模型（.onnx）：{path.name}")
+
+        imgsz = int(task.get("imgsz") or 0)
+        if validate:
+            try:
+                session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+            except Exception as exc:  # noqa: BLE001 - 任何加载失败都回给界面
+                raise JobError(f"模型无法加载：{type(exc).__name__}: {exc}") from exc
+            detected = self._session_imgsz(session)
+            if detected:
+                imgsz = detected
+        if imgsz <= 0:
+            raise JobError("输入尺寸无效：模型输入是动态尺寸时需要在界面填写 imgsz")
+
+        tile = int(task["tile"]) if task.get("tile") else None
+        defaults = self.app_defaults
+        scheme = {
+            "key": CUSTOM_KEY,
+            "label": f"自定义 · {path.name}",
+            "arch": "自定义模型",
+            "note": f"用户选择的本地模型：{path}",
+            "model": str(path),
+            "model_abs": str(path),
+            "imgsz": imgsz,
+            "tile": tile,
+            "overlap": float(task.get("overlap") or 0.2),
+            "full_pass": bool(task.get("full_pass", False)),
+            "nms_iou": float(task.get("nms_iou") or 0.7),
+            "conf": float(task.get("conf") or (defaults["conf_tiled"] if tile else defaults["conf_whole"])),
+            "max_det": int(task.get("max_det") or defaults["max_det"]),
+            "available": True,
+            "reason": None,
+        }
+        self.schemes[CUSTOM_KEY] = scheme
+        for key in [k for k in self.detectors if k[0] == CUSTOM_KEY]:
+            self.detectors.pop(key, None)
+        return scheme
+
+    def _custom_spec_path(self) -> Path:
+        return self.root / "runs/ui" / CUSTOM_MODEL_FILE
+
+    @staticmethod
+    def _custom_spec(scheme: dict) -> dict:
+        return {
+            "path": scheme["model"],
+            "imgsz": scheme["imgsz"],
+            "tile": scheme["tile"],
+            "overlap": scheme["overlap"],
+            "full_pass": scheme["full_pass"],
+            "conf": scheme["conf"],
+            "max_det": scheme["max_det"],
+            "nms_iou": scheme["nms_iou"],
+        }
+
+    def _save_custom_model(self, spec: dict) -> None:
+        target = self._custom_spec_path()
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            _log(f"保存自定义模型记录失败：{exc}")
+
+    def _restore_custom_model(self) -> None:
+        spec_path = self._custom_spec_path()
+        if not spec_path.is_file():
+            return
+        try:
+            spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            _log(f"读取自定义模型记录失败，忽略：{exc}")
+            return
+        try:
+            scheme = self._register_custom(spec, validate=False)
+            _log(f"已恢复自定义模型 {scheme['model']} (imgsz={scheme['imgsz']})")
+        except JobError as exc:
+            _log(f"自定义模型不可用，已忽略：{exc}")
+
+    def _add_custom_scheme(self, task: dict) -> None:
+        scheme = self._register_custom(task, validate=True)
+        self._save_custom_model(self._custom_spec(scheme))
+        _log(f"注册自定义模型 {scheme['model']} (imgsz={scheme['imgsz']}, tile={scheme['tile']})")
+        self.emit(self.ready_payload())
+        self.emit({"event": "done", "id": task.get("id"), "elapsed_ms": 0, "custom": True})
 
     # ---------- 推理 ----------
 

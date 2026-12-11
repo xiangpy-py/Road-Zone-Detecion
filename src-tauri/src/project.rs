@@ -36,9 +36,15 @@ fn is_root(dir: &Path) -> bool {
 }
 
 pub fn python_path(root: &Path) -> PathBuf {
-    let venv = root.join(".venv/bin/python");
+    let venv = if cfg!(windows) {
+        root.join(".venv/Scripts/python.exe")
+    } else {
+        root.join(".venv/bin/python")
+    };
     if venv.is_file() {
         venv
+    } else if cfg!(windows) {
+        PathBuf::from("python")
     } else {
         PathBuf::from("python3")
     }

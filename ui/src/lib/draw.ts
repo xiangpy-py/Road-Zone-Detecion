@@ -35,7 +35,7 @@ export function paint(
   const fontSize = 12.5 / scale;
   const pad = 3 / scale;
   ctx.lineWidth = lineWidth;
-  ctx.font = `600 ${fontSize}px "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif`;
+  ctx.font = `600 ${fontSize}px "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif`;
   ctx.textBaseline = "top";
 
   for (const det of dets) {
